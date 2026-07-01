@@ -6,6 +6,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
-    "electron": "^34.5.8"
+    "electron": "^39.8.5"
   }
 }
