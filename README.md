@@ -1,53 +1,60 @@
-# VS Code CDP Playwright Demo
+# Playwright Electron E2E Demo
 
-Minimal standalone example of testing VS Code via Playwright + Chrome DevTools Protocol.
+Two approaches to testing Electron apps with Playwright, side by side.
 
-## How it works
+## 1. `_electron.launch()` — standard Electron apps ✅
 
+For regular Electron apps (e.g. MiQi Desktop, VS Code extension host),
+Playwright 1.58+ handles CDP internally via `appendSwitch()`. One-line setup:
+
+```ts
+const app = await electron.launch({ args: ['./my-app'] });
+const page = await app.firstWindow();
 ```
-Playwright → chromium.connectOverCDP() → CDP WebSocket → VS Code (port 9333)
+
+| Test | Status |
+|------|--------|
+| Window opens and renders | ✅ |
+| Page has a title | ✅ |
+| JavaScript execution | ✅ |
+
+**Run:** `npx playwright test --project=electron-launch`
+
+## 2. `connectOverCDP()` — VS Code only ⚠️
+
+VS Code's `Code.exe` blocks `--remote-debugging-port` at the C++ CLI parser
+level, before Playwright's loader script can intervene. Manual CDP is required:
+
+```ts
+spawn('code.cmd', ['--remote-debugging-port=9333', ...]);
+await waitForCDP(9333);
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9333');
 ```
 
-1. Find VS Code CLI (`code.cmd` / `code`)
-2. Spawn VS Code with `--remote-debugging-port=9333`
-3. Poll `http://127.0.0.1:9333/json/version` until CDP responds
-4. Connect Playwright via `chromium.connectOverCDP()`
-5. Run tests against the VS Code window
-6. Clean up via CDP `Browser.close` + kill process
+| Test | Status |
+|------|--------|
+| Workbench renders | ✅ |
+
+**Run:** `npx playwright test --project=vscode-cdp`
 
 ## Requirements
 
-- [VS Code](https://code.visualstudio.com/) installed
 - Node.js 22+
-
-## Quick Start
+- VS Code installed (for CDP tests only)
 
 ```bash
 npm install
-npx playwright test
+npx playwright test  # runs both projects
 ```
 
-## Test Cases
+## Key takeaways
 
-| # | Test | What it verifies |
-|---|------|-----------------|
-| 1 | VS Code window renders | `.monaco-workbench` is visible |
-| 2 | Activity bar tabs | Core navigation tabs exist |
-| 3 | Editor typing | Create new file, type text, verify content |
-| 4 | Command Palette | F1 opens, Escape closes |
-
-## Why CDP instead of \_electron.launch()?
-
-Playwright's `_electron.launch()` uses `--remote-debugging-port` as a CLI flag,
-which Electron 30+ removed. The workaround is to pass `--remote-debugging-port`
-directly to the VS Code / Electron binary and connect via `connectOverCDP()`.
-
-Playwright 1.58+ (PR [#39012](https://github.com/microsoft/playwright/pull/39012))
-fixed this for `_electron.launch()` by switching to `app.commandLine.appendSwitch()`,
-but `connectOverCDP()` remains useful for VS Code extension testing where you
-want full control over the launch arguments.
+| Electron app type | Use |
+|-------------------|-----|
+| Standard Electron (electron, ElectronNet, etc.) | `_electron.launch()` |
+| VS Code | `connectOverCDP()` — _electron.launch() cannot work |
 
 ## Related
 
-- [stevez/playwright-repl PR #556](https://github.com/stevez/playwright-repl/pull/556) — original CDP-based VS Code extension E2E pattern
-- [Playwright PR #39012](https://github.com/microsoft/playwright/pull/39012) — fix for `_electron.launch()` on Electron 34+
+- [stevez/playwright-repl PR #556](https://github.com/stevez/playwright-repl/pull/556)
+- [Playwright PR #39012](https://github.com/microsoft/playwright/pull/39012)
